@@ -1,0 +1,140 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { gsap, useGSAP, motionOK } from "@/lib/gsap";
+import { reels } from "@/data/reels";
+
+const N = reels.length;
+const HALF = Math.floor(N / 2);
+// Signed distance of card i from the active one, wrapped to [-HALF, N-HALF-1].
+const offset = (i: number, active: number) => ((i - active + N + HALF) % N) - HALF;
+
+export default function MuseReels() {
+  const root = useRef<HTMLElement>(null);
+  const prevOff = useRef<number[]>([]);
+  const [active, setActive] = useState(1);
+  const [paused, setPaused] = useState(false);
+  const [full, setFull] = useState(false);
+
+  const next = () => setActive((a) => (a + 1) % N);
+  const prev = () => setActive((a) => (a - 1 + N) % N);
+
+  // Lay the cards out on a 3D arc.
+  useGSAP(
+    () => {
+      const cards = gsap.utils.toArray<HTMLElement>(".reel");
+      const narrow = window.matchMedia("(max-width: 700px)").matches;
+      const gap = narrow ? 140 : 235;
+      cards.forEach((c, i) => {
+        const d = offset(i, active);
+        const jumped = prevOff.current[i] !== undefined && Math.abs(prevOff.current[i] - d) > HALF;
+        gsap.to(c, {
+          x: d * gap,
+          z: -Math.abs(d) * 170,
+          rotationY: -d * 30,
+          scale: 1 - Math.abs(d) * 0.1,
+          opacity: 1 - Math.abs(d) * 0.18,
+          zIndex: 10 - Math.abs(d),
+          duration: jumped ? 0 : 0.9,
+          ease: "power3.out",
+        });
+        prevOff.current[i] = d;
+      });
+    },
+    { scope: root, dependencies: [active] }
+  );
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+      mm.add(motionOK, () => {
+        gsap.from(".reels-head > *", {
+          y: 30, opacity: 0, duration: 0.9, stagger: 0.1,
+          scrollTrigger: { trigger: root.current, start: "top 75%" },
+        });
+      });
+      return () => mm.revert();
+    },
+    { scope: root }
+  );
+
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
+
+  const cur = reels[active];
+
+  return (
+    <section id="reels" ref={root} className="section reels">
+      <div className="reels-top">
+        <div className="reels-head">
+          <p className="eyebrow">The Muse reels</p>
+          <h2 className="display h2">
+            Silk, <span className="grad">in motion.</span>
+          </h2>
+        </div>
+        <div className="reels-side">
+          <p className="muted">Five drapes, filmed where they are lived in. Tap the centre reel to watch full screen.</p>
+          <div className="ctrls">
+            <button onClick={prev} aria-label="Previous reel">←</button>
+            <button className="dark" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play" : "Pause"}>{paused ? "▶" : "❚❚"}</button>
+            <button onClick={next} aria-label="Next reel">→</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="reel-stage">
+        {reels.map((r, i) => {
+          const isCenter = i === active;
+          return (
+            <div
+              key={r.n}
+              className={`reel ${isCenter ? "is-center" : ""}`}
+              style={{ backgroundImage: `url(${r.image})` }}
+              role="button"
+              tabIndex={0}
+              onClick={() => (isCenter ? setFull(true) : setActive(i))}
+              onKeyDown={(e) => e.key === "Enter" && (isCenter ? setFull(true) : setActive(i))}
+              aria-label={`${r.title}, reel ${r.n}`}
+            >
+              <div className="reel-top"><span>● REEL {String(r.n).padStart(2, "0")}</span><span>{r.dur}</span></div>
+              {isCenter && <span className="reel-play">▶</span>}
+              <div className="reel-info">
+                <small>{r.fabric}</small>
+                <b>{r.title}</b>
+                <span>{r.place}</span>
+                {isCenter && (
+                  <div className="reel-bar">
+                    <i
+                      key={`${active}-${paused}`}
+                      style={{ animationPlayState: paused || full ? "paused" : "running" }}
+                      onAnimationEnd={next}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {full && (
+        <div className="reel-full" data-lenis-prevent onClick={() => setFull(false)} role="dialog" aria-modal="true">
+          <button className="detail-close light" onClick={() => setFull(false)}>Close ×</button>
+          <div className="reel-full-card" style={{ backgroundImage: `url(${cur.image})` }} onClick={(e) => e.stopPropagation()}>
+            <span className="reel-play big">▶</span>
+            <div className="reel-info">
+              <small>{cur.fabric}</small>
+              <b>{cur.title}</b>
+              <span>{cur.place}</span>
+            </div>
+          </div>
+          <p className="reel-note">Placeholder: connect your reel video file here.</p>
+        </div>
+      )}
+    </section>
+  );
+}
