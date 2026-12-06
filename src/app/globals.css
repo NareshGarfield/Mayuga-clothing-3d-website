@@ -7,9 +7,9 @@
   --gold: #c9a24b;
   --muted: #7a6f6f;
   --line: rgba(0, 0, 0, 0.1);
-  --sans: var(--font-sans), system-ui, sans-serif;
-  --serif: var(--font-serif), Georgia, serif;
-  --cond: var(--font-cond), Impact, sans-serif;
+  --sans: "Inter Variable", system-ui, sans-serif;
+  --serif: "Cormorant Garamond Variable", Georgia, serif;
+  --cond: "Bebas Neue", Impact, sans-serif;
   --ticker-h: 36px;
 }
 
