@@ -11,6 +11,8 @@ const offset = (i: number, active: number) => ((i - active + N + HALF) % N) - HA
 
 export default function MuseReels() {
   const root = useRef<HTMLElement>(null);
+  const touchStartX = useRef<number | null>(null);
+  const touchSwiped = useRef(false);
   const wheelDistance = useRef(0);
   const wheelLocked = useRef(false);
   const wheelTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -138,7 +140,7 @@ export default function MuseReels() {
           </h2>
         </div>
         <div className="reels-side">
-          <p className="muted">Five drapes, filmed where they are lived in. Swipe horizontally with two fingers to browse; tap the centre reel to watch full screen.</p>
+          <p className="muted">Five drapes, filmed where they are lived in. Swipe on mobile or use two fingers on a trackpad to browse; tap the centre reel to watch full screen.</p>
           <div className="ctrls">
             <button onClick={prev} aria-label="Previous reel">←</button>
             <button className="dark" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play" : "Pause"}>{paused ? "▶" : "❚❚"}</button>
@@ -149,6 +151,28 @@ export default function MuseReels() {
 
       <div
         className="reel-stage"
+        onPointerDown={(event) => {
+          if (event.pointerType !== "touch" || (event.target as HTMLElement).closest("button")) return;
+          touchStartX.current = event.clientX;
+          touchSwiped.current = false;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerUp={(event) => {
+          if (touchStartX.current === null) return;
+          const distance = event.clientX - touchStartX.current;
+          touchStartX.current = null;
+          if (Math.abs(distance) < 50) return;
+          touchSwiped.current = true;
+          window.setTimeout(() => {
+            touchSwiped.current = false;
+          }, 0);
+          if (distance < 0) prev();
+          else next();
+        }}
+        onPointerCancel={() => {
+          touchStartX.current = null;
+          touchSwiped.current = false;
+        }}
         onWheel={(event) => {
           if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
           event.preventDefault();
@@ -174,7 +198,14 @@ export default function MuseReels() {
               className={`reel ${isCenter ? "is-center" : ""}`}
               role="button"
               tabIndex={0}
-              onClick={() => (isCenter ? setFull(true) : setActive(i))}
+              onClick={() => {
+                if (touchSwiped.current) {
+                  touchSwiped.current = false;
+                  return;
+                }
+                if (isCenter) setFull(true);
+                else setActive(i);
+              }}
               onKeyDown={(e) => e.key === "Enter" && (isCenter ? setFull(true) : setActive(i))}
               aria-label={`${r.title}, reel ${r.n}`}
             >

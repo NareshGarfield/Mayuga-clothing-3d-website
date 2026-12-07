@@ -226,7 +226,7 @@ html.lenis, html.lenis body { height: auto; }
 .ctrls { display: flex; gap: 0.5rem; }
 .ctrls button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 0.8rem; }
 .ctrls button.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
-.reel-stage { position: relative; height: 520px; perspective: 1400px; margin-top: 3rem; }
+.reel-stage { position: relative; height: 520px; perspective: 1400px; margin-top: 3rem; touch-action: pan-y; }
 .reel { position: absolute; left: 50%; top: 20px; width: 250px; height: 444px; margin-left: -125px; border-radius: 20px; overflow: hidden; color: #fff; cursor: pointer; box-shadow: 0 24px 40px rgba(0, 0, 0, 0.28); will-change: transform; }
 .reel > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .reel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.75)); }
