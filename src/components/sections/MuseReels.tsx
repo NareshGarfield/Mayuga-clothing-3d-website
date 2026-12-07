@@ -166,8 +166,8 @@ export default function MuseReels() {
           window.setTimeout(() => {
             touchSwiped.current = false;
           }, 0);
-          if (distance < 0) prev();
-          else next();
+          if (distance < 0) next();
+          else prev();
         }}
         onPointerCancel={() => {
           touchStartX.current = null;
