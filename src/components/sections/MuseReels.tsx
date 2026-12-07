@@ -17,9 +17,24 @@ export default function MuseReels() {
   const [active, setActive] = useState(1);
   const [paused, setPaused] = useState(false);
   const [full, setFull] = useState(false);
+  const [muted, setMuted] = useState(true);
 
   const next = () => setActive((a) => (a + 1) % N);
   const prev = () => setActive((a) => (a - 1 + N) % N);
+  const toggleAudio = (i: number) => {
+    const shouldMute = i === active ? !muted : false;
+    setActive(i);
+    setMuted(shouldMute);
+
+    const video = full && i === active ? fullVideoRef.current : videoRefs.current[i];
+    if (!video) return;
+    video.muted = shouldMute;
+    if (!shouldMute && !paused) {
+      void video.play().catch((error: unknown) => {
+        console.error("Unable to play reel video.", error);
+      });
+    }
+  };
 
   // Lay the cards out on a 3D arc.
   useGSAP(
@@ -70,6 +85,7 @@ export default function MuseReels() {
   useEffect(() => {
     videoRefs.current.forEach((video, i) => {
       if (!video) return;
+      video.muted = muted || i !== active;
       if (i === active && !paused && !full) {
         void video.play().catch((error: unknown) => {
           console.error("Unable to play reel video.", error);
@@ -81,6 +97,7 @@ export default function MuseReels() {
 
     const fullVideo = fullVideoRef.current;
     if (!fullVideo) return;
+    fullVideo.muted = muted;
     if (full && !paused) {
       void fullVideo.play().catch((error: unknown) => {
         console.error("Unable to play reel video.", error);
@@ -88,7 +105,7 @@ export default function MuseReels() {
     } else {
       fullVideo.pause();
     }
-  }, [active, paused, full]);
+  }, [active, paused, full, muted]);
 
   const cur = reels[active];
 
@@ -129,14 +146,41 @@ export default function MuseReels() {
                   videoRefs.current[i] = video;
                 }}
                 src={r.video}
-                muted
+                muted={muted || i !== active}
                 loop
                 playsInline
                 preload="none"
                 aria-hidden="true"
               />
-              <div className="reel-top"><span>● REEL {String(r.n).padStart(2, "0")}</span><span>{r.dur}</span></div>
-              {isCenter && <span className="reel-play">▶</span>}
+              <div className="reel-top">
+                <span>● REEL {String(r.n).padStart(2, "0")}</span>
+                <div className="reel-controls">
+                  <span>{r.dur}</span>
+                  <button
+                    className="reel-sound"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleAudio(i);
+                    }}
+                    aria-label={muted || i !== active ? "Turn reel sound on" : "Mute reel"}
+                  >
+                    {muted || i !== active ? "🔇" : "🔊"}
+                  </button>
+                </div>
+              </div>
+              {isCenter && (
+                <button
+                  type="button"
+                  className="reel-play"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setPaused((isPaused) => !isPaused);
+                  }}
+                  aria-label={paused ? "Play reel" : "Pause reel"}
+                >
+                  {paused ? "▶" : "❚❚"}
+                </button>
+              )}
               <div className="reel-info">
                 <small>{r.fabric}</small>
                 <b>{r.title}</b>
@@ -166,12 +210,19 @@ export default function MuseReels() {
             <video
               ref={fullVideoRef}
               src={cur.video}
-              muted
+              muted={muted}
               loop
               playsInline
               controls
               preload="metadata"
             />
+            <button
+              className="reel-sound reel-sound-full"
+              onClick={() => toggleAudio(active)}
+              aria-label={muted ? "Turn reel sound on" : "Mute reel"}
+            >
+              {muted ? "🔇" : "🔊"}
+            </button>
             <div className="reel-info">
               <small>{cur.fabric}</small>
               <b>{cur.title}</b>
