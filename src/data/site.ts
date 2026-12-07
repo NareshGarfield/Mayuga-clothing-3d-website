@@ -3,7 +3,7 @@ export const site = {
   brand: "Mayuga",
   wordmark: "Mayuga",
   logo: "/logo.png",
-  tagline: "Woven for the Divine.",
+  tagline: "Loomed for the Sacred.",
   cta: "Visit the Store",
   nav: [
     { id: "look", label: "Try the Look" },

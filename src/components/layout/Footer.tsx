@@ -36,7 +36,7 @@ export default function Footer() {
       <div className="footer-inner">
         <h2 className="display footer-head">
           <span className="mask">
-            <span className="footer-line">Woven with heritage.</span>
+            <span className="footer-line">Generational Craft on Every Loom.</span>
           </span>
           <span className="mask">
             <span className="footer-line">Draped for today.</span>
