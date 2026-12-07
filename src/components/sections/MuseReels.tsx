@@ -8,6 +8,8 @@ const N = reels.length;
 const HALF = Math.floor(N / 2);
 // Signed distance of card i from the active one, wrapped to [-HALF, N-HALF-1].
 const offset = (i: number, active: number) => ((i - active + N + HALF) % N) - HALF;
+const formatTime = (time: number) => `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, "0")}`;
+const parseDuration = (duration: string) => duration.split(":").reduce((total, part) => total * 60 + Number(part), 0);
 
 export default function MuseReels() {
   const root = useRef<HTMLElement>(null);
@@ -19,6 +21,7 @@ export default function MuseReels() {
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const fullVideoRef = useRef<HTMLVideoElement>(null);
   const playButtonTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const controlsTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevOff = useRef<number[]>([]);
   const [active, setActive] = useState(1);
   const [paused, setPaused] = useState(false);
@@ -26,9 +29,27 @@ export default function MuseReels() {
   const [muted, setMuted] = useState(true);
   const [inView, setInView] = useState(false);
   const [showPlayButton, setShowPlayButton] = useState(true);
+  const [controlsVisible, setControlsVisible] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState(0);
 
   const next = () => setActive((a) => (a + 1) % N);
   const prev = () => setActive((a) => (a - 1 + N) % N);
+  const revealControls = () => {
+    setControlsVisible(true);
+    if (controlsTimeout.current) clearTimeout(controlsTimeout.current);
+    controlsTimeout.current = setTimeout(() => setControlsVisible(false), 2500);
+  };
+  const handleVideoPlaying = () => {
+    if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
+    setShowPlayButton(true);
+    playButtonTimeout.current = setTimeout(() => setShowPlayButton(false), 1000);
+  };
+  const handleVideoPause = () => {
+    if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
+    playButtonTimeout.current = null;
+    setShowPlayButton(true);
+  };
   const toggleAudio = (i: number) => {
     const shouldMute = i === active ? !muted : false;
     setActive(i);
@@ -42,6 +63,13 @@ export default function MuseReels() {
         console.error("Unable to play reel video.", error);
       });
     }
+  };
+  const seek = (time: number) => {
+    setCurrentTime(time);
+    const video = videoRefs.current[active];
+    if (video && Number.isFinite(video.duration)) video.currentTime = time;
+    const fullVideo = fullVideoRef.current;
+    if (fullVideo && Number.isFinite(fullVideo.duration)) fullVideo.currentTime = time;
   };
 
   // Lay the cards out on a 3D arc.
@@ -97,10 +125,20 @@ export default function MuseReels() {
   useEffect(() => () => {
     if (wheelTimeout.current) clearTimeout(wheelTimeout.current);
     if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
+    if (controlsTimeout.current) clearTimeout(controlsTimeout.current);
   }, []);
 
   useEffect(() => {
     setShowPlayButton(true);
+  }, [active]);
+
+  useEffect(() => {
+    setCurrentTime(0);
+    setMediaDuration(0);
+    const video = videoRefs.current[active];
+    if (video && Number.isFinite(video.duration) && video.duration > 0) {
+      setMediaDuration(video.duration);
+    }
   }, [active]);
 
   useEffect(() => {
@@ -115,6 +153,7 @@ export default function MuseReels() {
       if (!video) return;
       video.muted = muted || i !== active;
       if (i === active && !paused && !full && inView) {
+        if (video.ended) video.currentTime = 0;
         void video.play().catch((error: unknown) => {
           console.error("Unable to play reel video.", error);
         });
@@ -136,6 +175,8 @@ export default function MuseReels() {
   }, [active, paused, full, muted, inView]);
 
   const cur = reels[active];
+  const totalDuration = mediaDuration || parseDuration(cur.dur);
+  const progress = totalDuration ? Math.min((currentTime / totalDuration) * 100, 100) : 0;
 
   return (
     <section id="reels" ref={root} className="section reels">
@@ -159,10 +200,15 @@ export default function MuseReels() {
       <div
         className="reel-stage"
         onPointerDown={(event) => {
-          if (event.pointerType !== "touch" || (event.target as HTMLElement).closest("button")) return;
+          if (event.pointerType !== "touch") return;
+          revealControls();
+          if ((event.target as HTMLElement).closest("button, input")) return;
           touchStartX.current = event.clientX;
           touchSwiped.current = false;
           event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (event.pointerType === "touch") revealControls();
         }}
         onPointerUp={(event) => {
           if (touchStartX.current === null) return;
@@ -181,6 +227,7 @@ export default function MuseReels() {
           touchSwiped.current = false;
         }}
         onWheel={(event) => {
+          if ((event.target as HTMLElement).closest("input")) return;
           if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
           event.preventDefault();
           if (wheelLocked.current) return;
@@ -202,7 +249,7 @@ export default function MuseReels() {
           return (
             <div
               key={r.n}
-              className={`reel ${isCenter ? "is-center" : ""}`}
+              className={`reel ${isCenter ? "is-center" : ""} ${controlsVisible && isCenter ? "controls-visible" : ""}`}
               role="button"
               tabIndex={0}
               onClick={() => {
@@ -222,25 +269,27 @@ export default function MuseReels() {
                 }}
                 src={r.video}
                 muted={muted || i !== active}
-                loop
                 playsInline
                 preload="none"
                 aria-hidden="true"
-                onPlaying={() => {
-                  if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
-                  setShowPlayButton(true);
-                  playButtonTimeout.current = setTimeout(() => setShowPlayButton(false), 1000);
+                onLoadedMetadata={(event) => {
+                  if (i === active && Number.isFinite(event.currentTarget.duration)) {
+                    setMediaDuration(event.currentTarget.duration);
+                  }
                 }}
-                onPause={() => {
-                  if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
-                  playButtonTimeout.current = null;
-                  setShowPlayButton(true);
+                onTimeUpdate={(event) => {
+                  if (i === active) setCurrentTime(event.currentTarget.currentTime);
                 }}
+                onEnded={() => {
+                  if (i === active) next();
+                }}
+                onPlaying={handleVideoPlaying}
+                onPause={handleVideoPause}
               />
               <div className="reel-top">
                 <span>● REEL {String(r.n).padStart(2, "0")}</span>
                 <div className="reel-controls">
-                  <span>{r.dur}</span>
+                  <span>{isCenter ? `${formatTime(currentTime)} / ${formatTime(totalDuration)}` : r.dur}</span>
                   <button
                     className="reel-sound"
                     onClick={(event) => {
@@ -272,13 +321,18 @@ export default function MuseReels() {
                 <span>{r.place}</span>
                 {isCenter && (
                   <div className="reel-bar">
-                    <i
-                      key={`${active}-${paused}`}
-                      style={{
-                        animationPlayState: paused || full || !inView ? "paused" : "running",
-                        animationDuration: `${r.dur.split(":").reduce((total, part) => total * 60 + Number(part), 0)}s`,
-                      }}
-                      onAnimationEnd={next}
+                    <i style={{ width: `${progress}%` }} />
+                    <input
+                      className="reel-seek"
+                      type="range"
+                      min="0"
+                      max={totalDuration || 1}
+                      step="0.1"
+                      value={Math.min(currentTime, totalDuration)}
+                      onChange={(event) => seek(Number(event.currentTarget.value))}
+                      onClick={(event) => event.stopPropagation()}
+                      aria-label={`Seek ${r.title}`}
+                      aria-valuetext={`${formatTime(currentTime)} of ${formatTime(totalDuration)}`}
                     />
                   </div>
                 )}
@@ -291,7 +345,16 @@ export default function MuseReels() {
       {full && (
         <div className="reel-full" data-lenis-prevent onClick={() => setFull(false)} role="dialog" aria-modal="true">
           <button className="detail-close light" onClick={() => setFull(false)}>Close ×</button>
-          <div className="reel-full-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className={`reel-full-card ${controlsVisible ? "controls-visible" : ""}`}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(event) => {
+              if (event.pointerType === "touch") revealControls();
+            }}
+            onPointerMove={(event) => {
+              if (event.pointerType === "touch") revealControls();
+            }}
+          >
             <video
               ref={fullVideoRef}
               src={cur.video}
@@ -300,7 +363,26 @@ export default function MuseReels() {
               playsInline
               controls
               preload="metadata"
+              onLoadedMetadata={(event) => {
+                if (Number.isFinite(event.currentTarget.duration)) {
+                  setMediaDuration(event.currentTarget.duration);
+                }
+              }}
+              onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+              onPlaying={handleVideoPlaying}
+              onPause={handleVideoPause}
             />
+            <button
+              type="button"
+              className={`reel-play reel-full-play ${showPlayButton ? "" : "is-hidden"}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                setPaused((isPaused) => !isPaused);
+              }}
+              aria-label={paused ? "Play reel" : "Pause reel"}
+            >
+              {paused ? "▶" : "❚❚"}
+            </button>
             <button
               className="reel-sound reel-sound-full"
               onClick={() => toggleAudio(active)}
@@ -312,6 +394,21 @@ export default function MuseReels() {
               <small>{cur.fabric}</small>
               <b>{cur.title}</b>
               <span>{cur.place}</span>
+              <div className="reel-bar">
+                <i style={{ width: `${progress}%` }} />
+                <input
+                  className="reel-seek"
+                  type="range"
+                  min="0"
+                  max={totalDuration || 1}
+                  step="0.1"
+                  value={Math.min(currentTime, totalDuration)}
+                  onChange={(event) => seek(Number(event.currentTarget.value))}
+                  onClick={(event) => event.stopPropagation()}
+                  aria-label={`Seek ${cur.title}`}
+                  aria-valuetext={`${formatTime(currentTime)} of ${formatTime(totalDuration)}`}
+                />
+              </div>
             </div>
           </div>
         </div>
