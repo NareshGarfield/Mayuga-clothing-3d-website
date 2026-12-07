@@ -11,6 +11,8 @@ const offset = (i: number, active: number) => ((i - active + N + HALF) % N) - HA
 
 export default function MuseReels() {
   const root = useRef<HTMLElement>(null);
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
+  const fullVideoRef = useRef<HTMLVideoElement>(null);
   const prevOff = useRef<number[]>([]);
   const [active, setActive] = useState(1);
   const [paused, setPaused] = useState(false);
@@ -65,6 +67,29 @@ export default function MuseReels() {
     return () => window.removeEventListener("keydown", onKey);
   }, [full]);
 
+  useEffect(() => {
+    videoRefs.current.forEach((video, i) => {
+      if (!video) return;
+      if (i === active && !paused && !full) {
+        void video.play().catch((error: unknown) => {
+          console.error("Unable to play reel video.", error);
+        });
+      } else {
+        video.pause();
+      }
+    });
+
+    const fullVideo = fullVideoRef.current;
+    if (!fullVideo) return;
+    if (full && !paused) {
+      void fullVideo.play().catch((error: unknown) => {
+        console.error("Unable to play reel video.", error);
+      });
+    } else {
+      fullVideo.pause();
+    }
+  }, [active, paused, full]);
+
   const cur = reels[active];
 
   return (
@@ -93,13 +118,23 @@ export default function MuseReels() {
             <div
               key={r.n}
               className={`reel ${isCenter ? "is-center" : ""}`}
-              style={{ backgroundImage: `url(${r.image})` }}
               role="button"
               tabIndex={0}
               onClick={() => (isCenter ? setFull(true) : setActive(i))}
               onKeyDown={(e) => e.key === "Enter" && (isCenter ? setFull(true) : setActive(i))}
               aria-label={`${r.title}, reel ${r.n}`}
             >
+              <video
+                ref={(video) => {
+                  videoRefs.current[i] = video;
+                }}
+                src={r.video}
+                muted
+                loop
+                playsInline
+                preload="none"
+                aria-hidden="true"
+              />
               <div className="reel-top"><span>● REEL {String(r.n).padStart(2, "0")}</span><span>{r.dur}</span></div>
               {isCenter && <span className="reel-play">▶</span>}
               <div className="reel-info">
@@ -110,7 +145,10 @@ export default function MuseReels() {
                   <div className="reel-bar">
                     <i
                       key={`${active}-${paused}`}
-                      style={{ animationPlayState: paused || full ? "paused" : "running" }}
+                      style={{
+                        animationPlayState: paused || full ? "paused" : "running",
+                        animationDuration: `${r.dur.split(":").reduce((total, part) => total * 60 + Number(part), 0)}s`,
+                      }}
                       onAnimationEnd={next}
                     />
                   </div>
@@ -124,15 +162,22 @@ export default function MuseReels() {
       {full && (
         <div className="reel-full" data-lenis-prevent onClick={() => setFull(false)} role="dialog" aria-modal="true">
           <button className="detail-close light" onClick={() => setFull(false)}>Close ×</button>
-          <div className="reel-full-card" style={{ backgroundImage: `url(${cur.image})` }} onClick={(e) => e.stopPropagation()}>
-            <span className="reel-play big">▶</span>
+          <div className="reel-full-card" onClick={(e) => e.stopPropagation()}>
+            <video
+              ref={fullVideoRef}
+              src={cur.video}
+              muted
+              loop
+              playsInline
+              controls
+              preload="metadata"
+            />
             <div className="reel-info">
               <small>{cur.fabric}</small>
               <b>{cur.title}</b>
               <span>{cur.place}</span>
             </div>
           </div>
-          <p className="reel-note">Placeholder: connect your reel video file here.</p>
         </div>
       )}
     </section>
