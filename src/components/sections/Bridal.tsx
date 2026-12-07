@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { gsap, useGSAP, motionOK } from "@/lib/gsap";
 import { bridal } from "@/data/bridal";
 import { formatINR } from "@/data/silks";
@@ -14,12 +14,21 @@ const offset = (i: number, active: number) => ((i - active + N + HALF) % N) - HA
 export default function Bridal() {
   const root = useRef<HTMLElement>(null);
   const prevOff = useRef<number[]>([]);
+  const touchStartX = useRef<number | null>(null);
+  const touchSwiped = useRef(false);
+  const wheelDistance = useRef(0);
+  const wheelLocked = useRef(false);
+  const wheelTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [active, setActive] = useState(0);
   const { addToBag, wish, toggleWish } = useStore();
 
   const go = (n: number) => setActive((a) => (a + n + N) % N);
   const cur = bridal[active];
   const id = `bridal-${active}`;
+
+  useEffect(() => () => {
+    if (wheelTimeout.current) clearTimeout(wheelTimeout.current);
+  }, []);
 
   // Cards sit on a curve: the centre one upright, the rest tilt away and fade.
   useGSAP(
@@ -71,12 +80,58 @@ export default function Bridal() {
         </h2>
       </div>
 
-      <div className="bridal-stage">
+      <div
+        className="bridal-stage"
+        onPointerDown={(event) => {
+          if (event.pointerType !== "touch") return;
+          touchStartX.current = event.clientX;
+          touchSwiped.current = false;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerUp={(event) => {
+          if (touchStartX.current === null) return;
+          const distance = event.clientX - touchStartX.current;
+          touchStartX.current = null;
+          if (Math.abs(distance) < 50) return;
+          touchSwiped.current = true;
+          window.setTimeout(() => {
+            touchSwiped.current = false;
+          }, 0);
+          if (distance < 0) go(1);
+          else go(-1);
+        }}
+        onPointerCancel={() => {
+          touchStartX.current = null;
+          touchSwiped.current = false;
+        }}
+        onWheel={(event) => {
+          if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+          event.preventDefault();
+          if (wheelLocked.current) return;
+
+          wheelDistance.current += event.deltaX;
+          if (Math.abs(wheelDistance.current) < 40) return;
+
+          if (wheelDistance.current < 0) go(-1);
+          else go(1);
+          wheelDistance.current = 0;
+          wheelLocked.current = true;
+          wheelTimeout.current = setTimeout(() => {
+            wheelLocked.current = false;
+          }, 450);
+        }}
+      >
         {bridal.map((b, i) => (
           <button
             key={b.name}
             className={`bcard ${i === active ? "is-center" : ""}`}
-            onClick={() => setActive(i)}
+            onClick={() => {
+              if (touchSwiped.current) {
+                touchSwiped.current = false;
+                return;
+              }
+              setActive(i);
+            }}
             aria-label={b.name}
           >
             <span className="bimg" style={{ backgroundImage: `url(${b.image})` }} />

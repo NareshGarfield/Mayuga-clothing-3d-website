@@ -18,12 +18,14 @@ export default function MuseReels() {
   const wheelTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const fullVideoRef = useRef<HTMLVideoElement>(null);
+  const playButtonTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevOff = useRef<number[]>([]);
   const [active, setActive] = useState(1);
   const [paused, setPaused] = useState(false);
   const [full, setFull] = useState(false);
   const [muted, setMuted] = useState(true);
   const [inView, setInView] = useState(false);
+  const [showPlayButton, setShowPlayButton] = useState(true);
 
   const next = () => setActive((a) => (a + 1) % N);
   const prev = () => setActive((a) => (a - 1 + N) % N);
@@ -94,7 +96,12 @@ export default function MuseReels() {
 
   useEffect(() => () => {
     if (wheelTimeout.current) clearTimeout(wheelTimeout.current);
+    if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
   }, []);
+
+  useEffect(() => {
+    setShowPlayButton(true);
+  }, [active]);
 
   useEffect(() => {
     if (!full) return;
@@ -219,6 +226,16 @@ export default function MuseReels() {
                 playsInline
                 preload="none"
                 aria-hidden="true"
+                onPlaying={() => {
+                  if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
+                  setShowPlayButton(true);
+                  playButtonTimeout.current = setTimeout(() => setShowPlayButton(false), 1000);
+                }}
+                onPause={() => {
+                  if (playButtonTimeout.current) clearTimeout(playButtonTimeout.current);
+                  playButtonTimeout.current = null;
+                  setShowPlayButton(true);
+                }}
               />
               <div className="reel-top">
                 <span>● REEL {String(r.n).padStart(2, "0")}</span>
@@ -239,7 +256,7 @@ export default function MuseReels() {
               {isCenter && (
                 <button
                   type="button"
-                  className="reel-play"
+                  className={`reel-play ${showPlayButton ? "" : "is-hidden"}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     setPaused((isPaused) => !isPaused);
