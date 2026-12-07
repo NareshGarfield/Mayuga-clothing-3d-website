@@ -11,6 +11,9 @@ const offset = (i: number, active: number) => ((i - active + N + HALF) % N) - HA
 
 export default function MuseReels() {
   const root = useRef<HTMLElement>(null);
+  const wheelDistance = useRef(0);
+  const wheelLocked = useRef(false);
+  const wheelTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const fullVideoRef = useRef<HTMLVideoElement>(null);
   const prevOff = useRef<number[]>([]);
@@ -18,6 +21,7 @@ export default function MuseReels() {
   const [paused, setPaused] = useState(false);
   const [full, setFull] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [inView, setInView] = useState(false);
 
   const next = () => setActive((a) => (a + 1) % N);
   const prev = () => setActive((a) => (a - 1 + N) % N);
@@ -76,6 +80,21 @@ export default function MuseReels() {
   );
 
   useEffect(() => {
+    const section = root.current;
+    if (!section) return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      setInView(entry.isIntersecting && entry.intersectionRatio >= 0.25);
+    }, { threshold: 0.25 });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => () => {
+    if (wheelTimeout.current) clearTimeout(wheelTimeout.current);
+  }, []);
+
+  useEffect(() => {
     if (!full) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
     window.addEventListener("keydown", onKey);
@@ -86,7 +105,7 @@ export default function MuseReels() {
     videoRefs.current.forEach((video, i) => {
       if (!video) return;
       video.muted = muted || i !== active;
-      if (i === active && !paused && !full) {
+      if (i === active && !paused && !full && inView) {
         void video.play().catch((error: unknown) => {
           console.error("Unable to play reel video.", error);
         });
@@ -98,14 +117,14 @@ export default function MuseReels() {
     const fullVideo = fullVideoRef.current;
     if (!fullVideo) return;
     fullVideo.muted = muted;
-    if (full && !paused) {
+    if (full && !paused && inView) {
       void fullVideo.play().catch((error: unknown) => {
         console.error("Unable to play reel video.", error);
       });
     } else {
       fullVideo.pause();
     }
-  }, [active, paused, full, muted]);
+  }, [active, paused, full, muted, inView]);
 
   const cur = reels[active];
 
@@ -119,7 +138,7 @@ export default function MuseReels() {
           </h2>
         </div>
         <div className="reels-side">
-          <p className="muted">Five drapes, filmed where they are lived in. Tap the centre reel to watch full screen.</p>
+          <p className="muted">Five drapes, filmed where they are lived in. Swipe horizontally with two fingers to browse; tap the centre reel to watch full screen.</p>
           <div className="ctrls">
             <button onClick={prev} aria-label="Previous reel">←</button>
             <button className="dark" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play" : "Pause"}>{paused ? "▶" : "❚❚"}</button>
@@ -128,7 +147,25 @@ export default function MuseReels() {
         </div>
       </div>
 
-      <div className="reel-stage">
+      <div
+        className="reel-stage"
+        onWheel={(event) => {
+          if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+          event.preventDefault();
+          if (wheelLocked.current) return;
+
+          wheelDistance.current += event.deltaX;
+          if (Math.abs(wheelDistance.current) < 40) return;
+
+          if (wheelDistance.current < 0) prev();
+          else next();
+          wheelDistance.current = 0;
+          wheelLocked.current = true;
+          wheelTimeout.current = setTimeout(() => {
+            wheelLocked.current = false;
+          }, 450);
+        }}
+      >
         {reels.map((r, i) => {
           const isCenter = i === active;
           return (
@@ -190,7 +227,7 @@ export default function MuseReels() {
                     <i
                       key={`${active}-${paused}`}
                       style={{
-                        animationPlayState: paused || full ? "paused" : "running",
+                        animationPlayState: paused || full || !inView ? "paused" : "running",
                         animationDuration: `${r.dur.split(":").reduce((total, part) => total * 60 + Number(part), 0)}s`,
                       }}
                       onAnimationEnd={next}
