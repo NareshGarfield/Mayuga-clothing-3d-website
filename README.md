@@ -5,7 +5,7 @@ The section list and interactions follow the prompts in the uploaded NOOLAM show
 
 ## Run it
 
-```bash
+```terminal
 npm install
 npm run dev      # http://localhost:3000
 ```
