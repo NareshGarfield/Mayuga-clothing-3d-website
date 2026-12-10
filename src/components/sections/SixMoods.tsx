@@ -51,7 +51,9 @@ export default function SixMoods() {
             <div className="mood-frame">
               <span className="finial" />
               <div className="arch">
-                <div className="arch-in" style={{ backgroundImage: `url(${m.image})` }} role="img" aria-label={m.name} />
+                <div className="arch-in">
+                  <img className="arch-img" src={m.image} alt={m.name} />
+                </div>
               </div>
             </div>
             <figcaption>{m.name}</figcaption>
