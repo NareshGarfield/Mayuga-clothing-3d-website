@@ -5,22 +5,18 @@ import { gsap, useGSAP, motionOK } from "@/lib/gsap";
 import { Arrow } from "@/components/ui/Icons";
 
 const left = [1, 2, 3, 4, 5, 6].map((n) => `/moods/${n}.webp`);
-const right = [1, 2, 3, 4, 5, 6].map((n) => `/bridal/${n}.webp`);
+const right = [7, 8, 9, 10, 11, 12].map((n) => `/moods/${n}.webp`);
 
 /** A column of photos that scrolls forever. The list is doubled so the loop is seamless. */
-function Column({ images, reverse, fit }: { images: string[]; reverse?: boolean; fit?: boolean }) {
+function Column({ images, reverse }: { images: string[]; reverse?: boolean }) {
   return (
     <div className="col" aria-hidden>
       <div className={`col-track ${reverse ? "rev" : ""}`}>
-        {[...images, ...images].map((src, i) =>
-          fit ? (
-            <div key={i} className="col-img col-img-fit">
-              <img src={src} alt="" />
-            </div>
-          ) : (
-            <div key={i} className="col-img" style={{ backgroundImage: `url(${src})` }} />
-          )
-        )}
+        {[...images, ...images].map((src, i) => (
+          <div key={i} className="col-img">
+            <img src={src} alt="" />
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -58,7 +54,7 @@ export default function MuseFilm() {
 
   return (
     <section id="muse" ref={root} className="section film">
-      <div className="film-cols left"><Column images={left} fit /></div>
+      <div className="film-cols left"><Column images={left} /></div>
       <div className="film-cols right"><Column images={right} reverse /></div>
 
       <div className="film-center">
